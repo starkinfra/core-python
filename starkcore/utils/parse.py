@@ -20,28 +20,19 @@ def verify(content, signature, sdk_version, api_version, host, user, language, t
     except:
         raise InvalidSignatureError("The provided signature is not valid")
 
-    public_key = _get_public_key(
-        sdk_version=sdk_version,
-        host=host,
-        api_version=api_version,
-        user=user,
-        language=language,
-        timeout=timeout,
-    )
-    if _is_signature_valid(content=content, signature=signature, public_key=public_key):
-        return content
-
-    public_key = _get_public_key(
-        sdk_version=sdk_version,
-        host=host,
-        api_version=api_version,
-        user=user,
-        language=language,
-        timeout=timeout,
-        refresh=True,
-    )
-    if _is_signature_valid(content=content, signature=signature, public_key=public_key):
-        return content
+    for refresh in (False, True):
+        public_keys = _get_public_keys(
+            sdk_version=sdk_version,
+            host=host,
+            api_version=api_version,
+            user=user,
+            language=language,
+            timeout=timeout,
+            refresh=refresh,
+        )
+        for public_key in public_keys:
+            if _is_signature_valid(content=content, signature=signature, public_key=public_key):
+                return content
 
     raise InvalidSignatureError("The provided signature and content do not match the public key")
 
@@ -60,12 +51,12 @@ def _is_signature_valid(content, signature, public_key):
     return False
 
 
-def _get_public_key(sdk_version, host, api_version, user, language, timeout, refresh=False):
-    public_key = cache.get("stark-public-key")
-    if public_key and not refresh:
-        return public_key
+def _get_public_keys(sdk_version, host, api_version, user, language, timeout, refresh=False):
+    public_keys = cache.get("stark-public-keys")
+    if public_keys is not None and not refresh:
+        return public_keys
 
-    pem = get_raw(
+    pems = get_raw(
         sdk_version=sdk_version,
         host=host,
         api_version=api_version,
@@ -73,8 +64,8 @@ def _get_public_key(sdk_version, host, api_version, user, language, timeout, ref
         user=user,
         language=language,
         timeout=timeout,
-        query={"limit": 1}
-    ).json()["publicKeys"][0]["content"]
-    public_key = PublicKey.fromPem(pem)
-    cache["stark-public-key"] = public_key
-    return public_key
+        query={"limit": 10}
+    ).json()["publicKeys"]
+    public_keys = [PublicKey.fromPem(pem["content"]) for pem in pems]
+    cache["stark-public-keys"] = public_keys
+    return public_keys
