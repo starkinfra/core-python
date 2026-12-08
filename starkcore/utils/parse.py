@@ -52,7 +52,7 @@ def _is_signature_valid(content, signature, public_key):
 
 
 def _get_public_key(sdk_version, host, api_version, user, language, timeout, refresh=False):
-    public_keys = _get_public_keys(
+    return _get_public_keys(
         sdk_version=sdk_version,
         host=host,
         api_version=api_version,
@@ -60,15 +60,11 @@ def _get_public_key(sdk_version, host, api_version, user, language, timeout, ref
         language=language,
         timeout=timeout,
         refresh=refresh,
-    )
-    return public_keys[0] if public_keys else None
+    )[0]
 
 
 def _get_public_keys(sdk_version, host, api_version, user, language, timeout, refresh=False):
-    public_keys = cache.get("stark-public-keys")
-    if public_keys is not None and not refresh:
-        return public_keys
-    # A key set in "stark-public-key" by a caller (pre-warmed or pinned) is still honored.
+    # Only the newest key is cached: an older key is trusted only while a fresh /public-key still lists it.
     public_key = cache.get("stark-public-key")
     if public_key and not refresh:
         return [public_key]
@@ -84,6 +80,6 @@ def _get_public_keys(sdk_version, host, api_version, user, language, timeout, re
         query={"limit": 10}
     ).json()["publicKeys"]
     public_keys = [PublicKey.fromPem(pem["content"]) for pem in pems]
-    cache["stark-public-keys"] = public_keys
-    cache["stark-public-key"] = public_keys[0] if public_keys else None
+    if public_keys:
+        cache["stark-public-key"] = public_keys[0]
     return public_keys

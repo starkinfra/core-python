@@ -60,13 +60,11 @@ def verifyContent(content, signature):
 class TestVerifyEveryPublicKey(TestCase):
 
     def setUp(self):
-        cache.pop("stark-public-keys", None)
         cache.pop("stark-public-key", None)
         self.keys = [PrivateKey(), PrivateKey(), PrivateKey()]
         self.signature = Ecdsa.sign(CONTENT, self.keys[1]).toBase64()
 
     def tearDown(self):
-        cache.pop("stark-public-keys", None)
         cache.pop("stark-public-key", None)
 
     @patch("starkcore.utils.parse.get_raw")
@@ -84,14 +82,34 @@ class TestVerifyEveryPublicKey(TestCase):
 
     @patch("starkcore.utils.parse.get_raw")
     def test_stale_cache_is_refetched(self, getRaw):
-        cache["stark-public-keys"] = [PrivateKey().publicKey()]
+        cache["stark-public-key"] = PrivateKey().publicKey()
         getRaw.return_value = fakePublicKeysResponse(self.keys)
         self.assertEqual(verifyContent(CONTENT, self.signature), CONTENT)
         self.assertEqual(getRaw.call_count, 1)
-        self.assertEqual(
-            [key.toPem() for key in cache["stark-public-keys"]],
-            [key.publicKey().toPem() for key in self.keys],
-        )
+        self.assertEqual(cache["stark-public-key"].toPem(), self.keys[0].publicKey().toPem())
+
+    @patch("starkcore.utils.parse.get_raw")
+    def test_older_key_removed_from_the_api_is_rejected(self, getRaw):
+        getRaw.return_value = fakePublicKeysResponse(self.keys)
+        verifyContent(CONTENT, self.signature)
+        getRaw.return_value = fakePublicKeysResponse([self.keys[0]])
+        with self.assertRaises(InvalidSignatureError):
+            verifyContent(CONTENT, self.signature)
+
+    @patch("starkcore.utils.parse.get_raw")
+    def test_older_key_is_checked_against_a_fresh_list(self, getRaw):
+        getRaw.return_value = fakePublicKeysResponse(self.keys)
+        verifyContent(CONTENT, self.signature)
+        verifyContent(CONTENT, self.signature)
+        self.assertEqual(getRaw.call_count, 2)
+
+    @patch("starkcore.utils.parse.get_raw")
+    def test_empty_response_keeps_the_cached_key(self, getRaw):
+        cache["stark-public-key"] = self.keys[0].publicKey()
+        getRaw.return_value = fakePublicKeysResponse([])
+        with self.assertRaises(InvalidSignatureError):
+            verifyContent(CONTENT, self.signature)
+        self.assertEqual(cache["stark-public-key"].toPem(), self.keys[0].publicKey().toPem())
 
     @patch("starkcore.utils.parse.get_raw")
     def test_no_match_refetches_once_and_raises(self, getRaw):
@@ -119,6 +137,14 @@ class TestVerifyEveryPublicKey(TestCase):
         cache["stark-public-key"] = self.keys[1].publicKey()
         self.assertEqual(verifyContent(CONTENT, self.signature), CONTENT)
         getRaw.assert_not_called()
+
+    @patch("starkcore.utils.parse.get_raw")
+    def test_key_pinned_after_a_fetch_is_used(self, getRaw):
+        getRaw.return_value = fakePublicKeysResponse([self.keys[0]])
+        verifyContent(CONTENT, Ecdsa.sign(CONTENT, self.keys[0]).toBase64())
+        cache["stark-public-key"] = self.keys[1].publicKey()
+        self.assertEqual(verifyContent(CONTENT, self.signature), CONTENT)
+        self.assertEqual(getRaw.call_count, 1)
 
     @patch("starkcore.utils.parse.get_raw")
     def test_get_public_key_returns_the_newest_key(self, getRaw):
