@@ -14,7 +14,12 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 
 ## [Unreleased]
 ### Changed
-- signature verification tries the cached newest Stark public key, then fetches up to 10 keys once and tries each of them. Only the newest key is cached, so a key the API no longer lists is rejected.
+- signature verification tries the cached newest Stark public key first and, only if it does not match, fetches up to 10 keys once (limit=10), converting and trying them in order; only the first listed key that is a usable secp256k1 key is cached, so a key removed from the API is rejected only after a verification fails and the list is fetched again
+### Fixed
+- signature verification skips Stark public keys it cannot use (other algorithm or curve, or malformed PEM) instead of raising; the cached key is dropped when the API lists no key or none of the listed keys can be used; a /public-key response that is not JSON or has no list of publicKeys raises UnknownError
+- signature verification raises InvalidSignatureError, without any request, for a signature that is well-formed DER but whose r and s are not integers
+- signature verification raises InvalidSignatureError, instead of IndexError, when the API lists no public key
+- KeyboardInterrupt and SystemExit raised while reading the signature now propagate instead of becoming InvalidSignatureError; only Exception is converted
 
 ## [0.9.0] - 2026-11-24
 ### Added
