@@ -13,6 +13,8 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 
 
 ## [Unreleased]
+
+## [0.10.0] - 2026-12-11
 ### Changed
 - signature verification tries the cached newest Stark public key first and, only if it does not match, fetches up to 10 keys once (limit=10), converting and trying them in order; only the first listed key that is a usable secp256k1 key is cached, so a key removed from the API is rejected only after a verification fails and the list is fetched again
 ### Fixed
